@@ -22,6 +22,11 @@ from arch_opt_exp.experiments.metrics_base import Metric
 from arch_opt_exp.metrics.termination import *
 from arch_opt_exp.metrics.performance import *
 
+try:
+    from sb_arch_opt.stochastic_problem import StochasticArchOptProblem
+except ImportError:  # SBArchOpt version without stochastic problems
+    StochasticArchOptProblem = None
+
 __all__ = ['get_exp_metrics']
 
 
@@ -41,10 +46,15 @@ def get_exp_metrics(problem: Problem, including_convergence=True, pf=None) -> Li
         SPITermination().metric,
     ]
 
+    # Surrogate accuracy of the uncertainty propagation of stochastic problems
+    accuracy = []
+    if StochasticArchOptProblem is not None and isinstance(problem, StochasticArchOptProblem):
+        accuracy.append(SurrogateAccuracyMetric.from_problem(problem))
+
     return [
         # Algorithm performance
         DeltaHVMetric(pf),
         IGDMetric(pf),
         SpreadMetric(),
         MaxConstraintViolationMetric(),
-    ]+(convergence if including_convergence else [])
+    ]+accuracy+(convergence if including_convergence else [])

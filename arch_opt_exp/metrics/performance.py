@@ -27,7 +27,7 @@ from pymoo.core.duplicate import DefaultDuplicateElimination
 from pymoo.indicators.distance_indicator import euclidean_distance
 
 __all__ = ['SpreadMetric', 'DeltaHVMetric', 'IGDMetric', 'IGDPlusMetric', 'MaxConstraintViolationMetric',
-           'NrEvaluationsMetric', 'BestObjMetric']
+           'NrEvaluationsMetric', 'BestObjMetric', 'SurrogateAccuracyMetric']
 
 
 class SpreadMetric(Metric):
@@ -293,3 +293,87 @@ class BestObjMetric(Metric):
         if algorithm.opt is not None:
             return [algorithm.opt.get('F')[self.i_f, 0]]
         return [np.nan]
+
+
+class SurrogateAccuracyMetric(Metric):
+    """
+    Accuracy of the surrogates (e.g. polynomial chaos expansions) that a stochastic problem
+    (sb_arch_opt.stochastic_problem.StochasticArchOptProblem) fits per design point and per response to propagate
+    uncertainty. Reads the training R2 that the problem stores on the population ('F_R2', 'G_R2', 'H_R2').
+
+    Values (each becomes a column group `surr_r2_<value>` in the exported results):
+    - min, mean, median: over all responses of all points evaluated so far (NaN values ignored)
+    - frac_below_thr: fraction of the non-NaN R2 values below `threshold`
+    - frac_nan: fraction of NaN R2 values (failed points, or UQ methods without a surrogate such as Monte Carlo)
+    - pop_min, pop_mean: same as min and mean, for the current population only
+    - f<i>_mean, g<i>_mean, h<i>_mean: mean R2 per objective / constraint over all points evaluated so far
+
+    If the population has no R2 (e.g. a deterministic problem), all values are NaN.
+    """
+
+    R2_KEYS = ('F_R2', 'G_R2', 'H_R2')
+
+    def __init__(self, n_obj: int = 1, n_ieq_constr: int = 0, n_eq_constr: int = 0, threshold: float = .95):
+        self.n_responses = (n_obj, n_ieq_constr, n_eq_constr)
+        self.threshold = threshold
+        super(SurrogateAccuracyMetric, self).__init__()
+
+        self._total_pop = None
+        self._el_dup = DefaultDuplicateElimination()
+
+    @classmethod
+    def from_problem(cls, problem, **kwargs) -> 'SurrogateAccuracyMetric':
+        return cls(n_obj=problem.n_obj, n_ieq_constr=getattr(problem, 'n_ieq_constr', 0),
+                   n_eq_constr=getattr(problem, 'n_eq_constr', 0), **kwargs)
+
+    @property
+    def name(self) -> str:
+        return 'surr_r2'
+
+    @property
+    def value_names(self) -> List[str]:
+        per_response = [f'{symbol}{i}_mean' for symbol, n in zip('fgh', self.n_responses) for i in range(n)]
+        return ['min', 'mean', 'median', 'frac_below_thr', 'frac_nan', 'pop_min', 'pop_mean'] + per_response
+
+    def _calculate_values(self, algorithm: Algorithm) -> List[float]:
+        pop = self._get_pop(algorithm)
+        if self._total_pop is None:
+            self._total_pop = pop
+        else:
+            self._total_pop = self._el_dup.do(Population.merge(self._total_pop, pop))
+
+        r2_total = self.get_r2(self._total_pop, self.n_responses)
+        r2_pop = self.get_r2(pop, self.n_responses)
+
+        def _finite(values):
+            values = values.ravel()
+            return values[np.isfinite(values)]
+
+        def _stat(func, values):
+            finite = _finite(values)
+            return float(func(finite)) if len(finite) > 0 else np.nan
+
+        finite_total = _finite(r2_total)
+        frac_below_thr = float(np.mean(finite_total < self.threshold)) if len(finite_total) > 0 else np.nan
+        frac_nan = float(np.mean(~np.isfinite(r2_total))) if r2_total.size > 0 else np.nan
+
+        per_response = [_stat(np.mean, r2_total[:, i]) for i in range(r2_total.shape[1])]
+        return [_stat(np.min, r2_total), _stat(np.mean, r2_total), _stat(np.median, r2_total), frac_below_thr,
+                frac_nan, _stat(np.min, r2_pop), _stat(np.mean, r2_pop)] + per_response
+
+    @classmethod
+    def get_r2(cls, pop: Population, n_responses: Tuple[int, int, int]) -> np.ndarray:
+        """Training R2 of the points in the population: (n_pop, n_obj+n_ieq_constr+n_eq_constr); NaN if absent"""
+        r2 = np.full((len(pop), sum(n_responses)), np.nan)
+        i_col = 0
+        for key, n in zip(cls.R2_KEYS, n_responses):
+            if n == 0:
+                continue
+            for i_pt, value in enumerate(pop.get(key) if len(pop) > 0 else []):
+                if value is None:
+                    continue
+                value = np.asarray(value, dtype=float).ravel()
+                if len(value) == n:
+                    r2[i_pt, i_col:i_col+n] = value
+            i_col += n
+        return r2
