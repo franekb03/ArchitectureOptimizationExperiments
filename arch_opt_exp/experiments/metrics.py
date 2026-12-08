@@ -47,4 +47,5 @@ def get_exp_metrics(problem: Problem, including_convergence=True, pf=None) -> Li
         IGDMetric(pf),
         SpreadMetric(),
         MaxConstraintViolationMetric(),
+        SMAccuracyMetric(),
     ]+(convergence if including_convergence else [])
