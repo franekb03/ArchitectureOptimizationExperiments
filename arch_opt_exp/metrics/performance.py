@@ -18,6 +18,7 @@ Contact: jasper.bussemaker@dlr.de
 import numpy as np
 from typing import *
 from arch_opt_exp.experiments.metrics_base import *
+from arch_opt_exp.experiments.experimenter import SM_KEYS, get_sm_values
 from pymoo.core.algorithm import Algorithm
 from pymoo.core.population import Population
 from pymoo.indicators.igd import IGD
@@ -27,7 +28,7 @@ from pymoo.core.duplicate import DefaultDuplicateElimination
 from pymoo.indicators.distance_indicator import euclidean_distance
 
 __all__ = ['SpreadMetric', 'DeltaHVMetric', 'IGDMetric', 'IGDPlusMetric', 'MaxConstraintViolationMetric',
-           'NrEvaluationsMetric', 'BestObjMetric']
+           'NrEvaluationsMetric', 'BestObjMetric', 'SMAccuracyMetric']
 
 
 class SpreadMetric(Metric):
@@ -293,3 +294,33 @@ class BestObjMetric(Metric):
         if algorithm.opt is not None:
             return [algorithm.opt.get('F')[self.i_f, 0]]
         return [np.nan]
+
+
+class SMAccuracyMetric(Metric):
+    """Surrogate model accuracy (SM_KEYS set in the pymoo out dict) of all points evaluated so far: mean over points and
+    outputs (NaN values ignored), and the total nr of UQ evaluations. NaN if the problem does not set them."""
+
+    def __init__(self):
+        super(SMAccuracyMetric, self).__init__()
+
+        self._total_pop = None
+        self._el_dup = DefaultDuplicateElimination()
+
+    @property
+    def name(self) -> str:
+        return 'sm_acc'
+
+    @property
+    def value_names(self) -> List[str]:
+        return [key.lower() for key in SM_KEYS]+['n_uq_evals_total']
+
+    def _calculate_values(self, algorithm: Algorithm) -> List[float]:
+        # Current population and last offspring (e.g. NSGA2 offspring that did not survive)
+        pops = [pop for pop in [self._total_pop, algorithm.pop, getattr(algorithm, 'off', None)] if pop is not None]
+        self._total_pop = self._el_dup.do(Population.merge(*pops)) if len(pops) > 0 else Population.new()
+
+        values = [get_sm_values(self._total_pop, key) for key in SM_KEYS]
+        values = [val[np.isfinite(val)] for val in values]
+        n_uq_evals = values[SM_KEYS.index('n_uq_evals')]
+        return [np.mean(val) if len(val) > 0 else np.nan for val in values] + \
+            [np.sum(n_uq_evals) if len(n_uq_evals) > 0 else np.nan]
