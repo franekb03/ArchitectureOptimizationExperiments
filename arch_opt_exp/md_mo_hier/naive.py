@@ -20,6 +20,7 @@ from sb_arch_opt.problem import *
 from sb_arch_opt.design_space import *
 from sb_arch_opt.algo.pymoo_interface.storage_restart import ArchOptEvaluator
 from pymoo.core.repair import NoRepair
+from arch_opt_exp.experiments.experimenter import SM_KEYS
 
 __all__ = ['NaiveProblem', 'NoRepair', 'NaiveArchOptEvaluator']
 
@@ -118,10 +119,16 @@ class NaiveProblem(ArchOptProblemBase):
     def get_n_batch_evaluate(self):
         return self._problem.get_n_batch_evaluate()
 
+    def _evaluate(self, x, out, *args, **kwargs):
+        self._sm_out = {}
+        super()._evaluate(x, out, *args, **kwargs)
+        out.update(self._sm_out)
+
     def _arch_evaluate(self, x: np.ndarray, is_active_out: np.ndarray, f_out: np.ndarray, g_out: np.ndarray,
                        h_out: np.ndarray, *args, **kwargs):
 
         out = self._problem.evaluate(x.copy(), return_as_dictionary=True)
+        self._sm_out = {key: out[key] for key in SM_KEYS if key in out}
 
         if self._return_mod_x:
             x[:, :] = out['X']

@@ -1,10 +1,10 @@
 numba
-pandas<2.0
+pandas
 pytest
 werkzeug
 matplotlib
-scikit-learn~=1.2
+scikit-learn
 openpyxl
-sb-arch-opt[arch_sbo,trieste]~=1.4.0
+sb-arch-opt[arch_sbo,trieste]
 seaborn
 jinja2

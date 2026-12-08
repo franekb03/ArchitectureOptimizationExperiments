@@ -54,6 +54,7 @@ from arch_opt_exp.hc_strategies.prediction import *
 from arch_opt_exp.hc_strategies.replacement import *
 from arch_opt_exp.hc_strategies.sbo_with_hc import *
 from arch_opt_exp.experiments.metrics import get_exp_metrics
+from arch_opt_exp.experiments.experimenter import SM_KEYS, get_sm_values
 
 log = logging.getLogger('arch_opt_exp.03_hc')
 capture_log()
@@ -1088,6 +1089,8 @@ def exp_03_06_engine_arch_surrogate():
         eval_data = {
             'x': pop.get('X'), 'f': pop.get('F'), 'g': pop.get('G'),
             'x_pf': pop_pf.get('X'), 'f_pf': pop_pf.get('F'), 'g_pf': pop_pf.get('G'),
+            **{key.lower(): get_sm_values(pop, key) for key in SM_KEYS},
+            **{key.lower()+'_pf': get_sm_values(pop_pf, key) for key in SM_KEYS},
         }
         for key, arr in eval_data.items():
             np.save(f'{prob_folder}/eval_{key}.npy', arr)

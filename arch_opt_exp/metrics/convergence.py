@@ -23,7 +23,7 @@ from pymoo.indicators.gd import GD
 from pymoo.util.normalization import normalize
 from pymoo.indicators.igd import IGD
 from pymoo.indicators.hv import Hypervolume
-from pymoo.algorithms.moo.nsga2 import calc_crowding_distance
+from pymoo.operators.survival.rank_and_crowding.metrics import calc_crowding_distance
 from pymoo.util.nds.non_dominated_sorting import NonDominatedSorting
 from pymoo.indicators.distance_indicator import DistanceIndicator
 

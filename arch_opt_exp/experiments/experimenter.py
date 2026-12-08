@@ -40,9 +40,18 @@ from pymoo.core.population import Population
 from pymoo.core.initialization import Initialization
 from pymoo.termination.max_eval import MaximumFunctionCallTermination
 
-__all__ = ['Experimenter', 'EffectivenessTerminator', 'ExperimenterResult']
+__all__ = ['Experimenter', 'EffectivenessTerminator', 'ExperimenterResult', 'SM_KEYS', 'get_sm_values']
 
 log = logging.getLogger('arch_opt_exp.exp')
+
+SM_KEYS = ['F_r2', 'F_q2', 'G_r2', 'G_q2', 'n_uq_evals']
+
+
+def get_sm_values(pop: Population, key: str) -> np.ndarray:
+    """Values of an SM_KEYS key (n, n_values); NaN for points where it was not set in the pymoo out dict"""
+    values = [np.atleast_1d(np.nan if v is None else v).astype(float) for v in pop.get(key, to_numpy=False)]
+    n = max([len(v) for v in values], default=1)
+    return np.array([np.broadcast_to(v, n) for v in values])
 
 
 class EffectivenessTerminator(MaximumFunctionCallTermination):
@@ -89,8 +98,8 @@ class ExperimenterResult(Result):
         exp_result = cls()
         for key in result.__dict__.keys():
             setattr(exp_result, key, getattr(result, key))
-
-        exp_result.n_steps = len(exp_result.history) if exp_result.history is not None else None
+        for key in SM_KEYS:
+            setattr(exp_result, key, get_sm_values(result.opt, key) if result.opt is not None else None)
 
         exp_result.n_eval = [algo.evaluator.n_eval for algo in exp_result.history]
 
