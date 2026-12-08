@@ -44,11 +44,12 @@ __all__ = ['Experimenter', 'EffectivenessTerminator', 'ExperimenterResult', 'SM_
 
 log = logging.getLogger('arch_opt_exp.exp')
 
-SM_KEYS = ['F_r2', 'F_q2', 'G_r2', 'G_q2']  # Surrogate model accuracy, set in the pymoo out dict
+# Surrogate model accuracy and nr of UQ evaluations, set in the pymoo out dict next to F and G
+SM_KEYS = ['F_r2', 'F_q2', 'G_r2', 'G_q2', 'n_uq_evals']
 
 
 def get_sm_values(pop: Population, key: str) -> np.ndarray:
-    """Surrogate model accuracy values (n, n_values); NaN for points where it was not set in the pymoo out dict"""
+    """Values of an SM_KEYS key (n, n_values); NaN for points where it was not set in the pymoo out dict"""
     values = [np.atleast_1d(np.nan if v is None else v).astype(float) for v in pop.get(key, to_numpy=False)]
     n = max([len(v) for v in values], default=1)
     return np.array([np.broadcast_to(v, n) for v in values])
@@ -98,7 +99,7 @@ class ExperimenterResult(Result):
         exp_result = cls()
         for key in result.__dict__.keys():
             setattr(exp_result, key, getattr(result, key))
-        for key in SM_KEYS:  # Surrogate model accuracy of the optimum, like result.F and result.G
+        for key in SM_KEYS:  # Values of the optimum, like result.F and result.G
             setattr(exp_result, key, get_sm_values(result.opt, key) if result.opt is not None else None)
 
         exp_result.n_steps = len(exp_result.history) if exp_result.history is not None else None
