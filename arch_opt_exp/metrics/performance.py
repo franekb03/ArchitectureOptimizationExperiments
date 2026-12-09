@@ -297,14 +297,14 @@ class BestObjMetric(Metric):
 
 
 class SMAccuracyMetric(Metric):
-    """Surrogate model accuracy (SM_KEYS set in the pymoo out dict) of all points evaluated so far: mean over points and
+    """Surrogate model accuracy (SM_KEYS set in the pymoo out dict) of all evaluations so far: mean over evaluations and
     outputs (NaN values ignored), and the total nr of UQ evaluations. NaN if the problem does not set them."""
 
     def __init__(self):
         super(SMAccuracyMetric, self).__init__()
 
-        self._total_pop = None
-        self._el_dup = DefaultDuplicateElimination()
+        self._evaluated = []  # Every evaluated individual once (also if another one has the same X), and their ids
+        self._evaluated_ids = set()
 
     @property
     def name(self) -> str:
@@ -316,10 +316,13 @@ class SMAccuracyMetric(Metric):
 
     def _calculate_values(self, algorithm: Algorithm) -> List[float]:
         # Current population and last offspring (e.g. NSGA2 offspring that did not survive)
-        pops = [pop for pop in [self._total_pop, algorithm.pop, getattr(algorithm, 'off', None)] if pop is not None]
-        self._total_pop = self._el_dup.do(Population.merge(*pops)) if len(pops) > 0 else Population.new()
+        for pop in [algorithm.pop, getattr(algorithm, 'off', None)]:
+            for ind in (pop if pop is not None else []):
+                if id(ind) not in self._evaluated_ids:
+                    self._evaluated_ids.add(id(ind))
+                    self._evaluated.append(ind)
 
-        values = [get_sm_values(self._total_pop, key) for key in SM_KEYS]
+        values = [get_sm_values(Population.create(*self._evaluated), key) for key in SM_KEYS]
         values = [val[np.isfinite(val)] for val in values]
         n_uq_evals = values[SM_KEYS.index('n_uq_evals')]
         return [np.mean(val) if len(val) > 0 else np.nan for val in values] + \
