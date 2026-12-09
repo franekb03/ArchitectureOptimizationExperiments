@@ -382,17 +382,23 @@ class Experimenter:
         # Run the algorithm
         log.info('Running effectiveness experiment:  %s / %s / %d' %
                  (self.problem_name, self.algorithm_name, repeat_idx))
+        n_evals = []
         result = minimize(
             self.problem, algorithm,
             termination=termination,
             copy_algorithm=False, copy_termination=True,
             seed=seed,
-            save_history=True,
+            save_history=keep_history,
+            callback=lambda algo: n_evals.append(algo.evaluator.n_eval),  # what history was used for
             verbose=self.verbose,
         )
+        if result.history is None:
+            result.history = []
 
         # Prepare experimenter results by including metrics
         result = ExperimenterResult.from_result(result)
+        if not keep_history:
+            result.n_eval = n_evals
         result.plot_name = self.plot_name or self.algorithm_name
         metrics: List[Metric] = result.algorithm.termination.metrics
         result.metrics = {met.name: met for met in metrics}
