@@ -413,6 +413,11 @@ class Experimenter:
         with open(result_path, 'wb') as fp:
             fp.write(bz2.compress(pickle.dumps(result)))
 
+        # Let the problem save its own state next to the result (e.g. the ADORE evaluator of this repeat)
+        on_finished = getattr(self.problem, 'on_effectiveness_run_finished', None)
+        if on_finished is not None:
+            on_finished(result_path, repeat_idx)
+
         # log.info('Effectiveness experiment finished: %s / %s / %d' %
         #          (self.problem_name, self.algorithm_name, repeat_idx))
         # return result

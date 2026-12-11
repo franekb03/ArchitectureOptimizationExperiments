@@ -153,6 +153,12 @@ class NaiveProblem(ArchOptProblemBase):
     def _calc_pareto_set(self, *args, **kwargs):
         return self._problem.pareto_set()
 
+    def on_effectiveness_run_finished(self, result_path: str, repeat_idx: int):
+        """Pass the end-of-repeat hook on to the wrapped problem"""
+        on_finished = getattr(self._problem, 'on_effectiveness_run_finished', None)
+        if on_finished is not None:
+            on_finished(result_path, repeat_idx)
+
     def __repr__(self):
         return f'{self.__class__.__name__}({self._problem!r}, return_mod_x={self._return_mod_x}, ' \
                f'correct={self._do_correct}, return_activeness={self._return_activeness})'
